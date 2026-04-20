@@ -122,6 +122,7 @@ textarea.fi{resize:vertical;min-height:65px;line-height:1.5;}
   <button class="sf on" style="color:var(--c-hold);border-color:var(--c-hold)" data-s="hold" onclick="toggleF(this)">暫緩</button>
   <button class="sf on" style="color:var(--c-done);border-color:var(--c-done)" data-s="done" onclick="toggleF(this)">成交</button>
   <button class="sf on" style="color:var(--c-watch);border-color:var(--c-watch)" data-s="watch" onclick="toggleF(this)">觀察</button>
+  <button class="tbtn" onclick="showStatusSetting()" title="自訂狀態名稱" style="padding:5px 9px">⚙</button>
   <div class="tb-r">
     <span class="stat" id="stat-n">0 筆</span>
     <button class="tbtn" onclick="showList()">📋 列表</button>
@@ -548,8 +549,100 @@ function toggleF(btn) {
 // 初始化
 // ══════════════════════════════
 window.addEventListener('load', () => {
+  loadStatusNames();
   initMap();
+  setTimeout(updateStatusUI, 500);
 });
+
+// ── 狀態設定 ──
+function showStatusSetting() {
+  let el = document.getElementById('st-setting-modal');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'st-setting-modal';
+    el.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:600;display:flex;align-items:center;justify-content:center;';
+    el.onclick = function(e){ if(e.target===el) closeStatusSetting(); };
+    document.body.appendChild(el);
+  }
+  const keys = Object.keys(ST);
+  el.innerHTML = `
+    <div style="background:#1a1d26;border:1px solid #2a2f3e;border-radius:12px;padding:22px;width:360px;max-width:92vw;">
+      <div style="font-size:15px;font-weight:700;margin-bottom:16px;color:#dde3ef">⚙ 自訂狀態名稱</div>
+      <div style="font-size:12px;color:#5a6278;margin-bottom:14px">可以改成符合你工作流程的名稱，顏色不變</div>
+      ${keys.map(k => `
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
+          <div style="width:12px;height:12px;border-radius:50%;background:${ST[k].color};flex-shrink:0"></div>
+          <input id="st-input-${k}" value="${ST[k].label}"
+            style="flex:1;background:#20242f;border:1px solid #2a2f3e;border-radius:6px;color:#dde3ef;font-family:'Noto Sans TC',sans-serif;font-size:13px;padding:7px 10px;outline:none;"
+            onfocus="this.style.borderColor='#4f8ef7'" onblur="this.style.borderColor='#2a2f3e'"
+            maxlength="8">
+        </div>`).join('')}
+      <div style="display:flex;gap:8px;margin-top:18px;">
+        <button onclick="saveStatusNames()"
+          style="flex:1;padding:9px;background:#4f8ef7;border:none;border-radius:7px;color:#fff;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit">
+          儲存
+        </button>
+        <button onclick="closeStatusSetting()"
+          style="padding:9px 14px;background:#20242f;border:1px solid #2a2f3e;border-radius:7px;color:#5a6278;font-size:13px;cursor:pointer;font-family:inherit">
+          取消
+        </button>
+      </div>
+    </div>`;
+  el.style.display = 'flex';
+}
+
+function closeStatusSetting() {
+  const el = document.getElementById('st-setting-modal');
+  if (el) el.style.display = 'none';
+}
+
+function saveStatusNames() {
+  const keys = Object.keys(ST);
+  keys.forEach(k => {
+    const inp = document.getElementById('st-input-' + k);
+    if (inp && inp.value.trim()) {
+      ST[k].label = inp.value.trim();
+    }
+  });
+  // 存到 localStorage
+  try {
+    const names = {};
+    keys.forEach(k => names[k] = ST[k].label);
+    localStorage.setItem('st_names', JSON.stringify(names));
+  } catch(e) {}
+  // 更新 UI
+  updateStatusUI();
+  closeStatusSetting();
+}
+
+function loadStatusNames() {
+  try {
+    const saved = localStorage.getItem('st_names');
+    if (saved) {
+      const names = JSON.parse(saved);
+      Object.keys(names).forEach(k => {
+        if (ST[k]) ST[k].label = names[k];
+      });
+    }
+  } catch(e) {}
+}
+
+function updateStatusUI() {
+  // 更新頂部篩選按鈕
+  const keys = Object.keys(ST);
+  keys.forEach(k => {
+    const btn = document.querySelector(`.sf[data-s="${k}"]`);
+    if (btn) btn.textContent = ST[k].label;
+  });
+  // 更新編輯面板狀態選項
+  keys.forEach(k => {
+    const opt = document.querySelector(`#st-row .so[data-v="${k}"]`);
+    if (opt) opt.textContent = ST[k].label;
+  });
+  // 重新渲染列表（更新狀態標籤）
+  renderList();
+}
+
 </script>
 </body>
 </html>
