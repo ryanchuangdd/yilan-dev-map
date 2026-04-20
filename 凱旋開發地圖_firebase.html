@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>開發地圖 — 宜蘭小莊</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@8.2.0/ol.css">
+<script src="https://cdn.jsdelivr.net/npm/ol@8.2.0/dist/ol.js"></script>
+<!-- Firebase -->
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&family=JetBrains+Mono:wght@400;600&display=swap');
+:root{--bg:#111318;--panel:#1a1d26;--panel2:#20242f;--border:#2a2f3e;--text:#dde3ef;--muted:#5a6278;--accent:#4f8ef7;--c-target:#f59e0b;--c-contact:#3b82f6;--c-progress:#8b5cf6;--c-hold:#ef4444;--c-done:#10b981;--c-watch:#06b6d4;}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:'Noto Sans TC',sans-serif;background:var(--bg);color:var(--text);height:100vh;display:flex;flex-direction:column;overflow:hidden;}
+
+/* 頂部 */
+.topbar{display:flex;align-items:center;gap:7px;padding:7px 12px;background:var(--panel);border-bottom:1px solid var(--border);flex-shrink:0;flex-wrap:wrap;}
+.topbar h1{font-size:14px;font-weight:700;color:var(--accent);margin-right:4px;}
+.sep{width:1px;height:18px;background:var(--border);margin:0 2px;}
+.lb{padding:4px 11px;border-radius:20px;font-size:12px;font-weight:600;border:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer;font-family:inherit;transition:all .15s;}
+.lb:hover{color:var(--text);}
+.lb.on{background:rgba(79,142,247,.15);border-color:var(--accent);color:var(--accent);}
+.sf{padding:3px 9px;border-radius:20px;font-size:11px;font-weight:700;border:1px solid;background:transparent;cursor:pointer;font-family:inherit;opacity:.5;transition:opacity .15s;}
+.sf.on{opacity:1;}
+.tb-r{margin-left:auto;display:flex;gap:6px;align-items:center;}
+.tbtn{padding:5px 11px;border-radius:6px;font-size:12px;font-weight:600;border:1px solid var(--border);background:var(--panel2);color:var(--text);cursor:pointer;font-family:inherit;transition:all .15s;}
+.tbtn:hover{border-color:var(--accent);color:var(--accent);}
+.tbtn.p{background:var(--accent);border-color:var(--accent);color:#fff;}
+.tbtn.p:hover{background:#3d7ae0;}
+
+/* 同步狀態 */
+.sync-pill{display:flex;align-items:center;gap:5px;font-size:11px;padding:3px 10px;border-radius:20px;border:1px solid;font-family:'JetBrains Mono',monospace;}
+.sync-pill.online{color:var(--c-done);border-color:rgba(16,185,129,.3);background:rgba(16,185,129,.1);}
+.sync-pill.offline{color:var(--c-hold);border-color:rgba(239,68,68,.3);background:rgba(239,68,68,.1);}
+.sync-pill.syncing{color:var(--c-watch);border-color:rgba(6,182,212,.3);background:rgba(6,182,212,.1);}
+.sync-dot{width:6px;height:6px;border-radius:50%;background:currentColor;}
+
+.stat{font-family:'JetBrains Mono',monospace;font-size:11px;padding:3px 9px;border-radius:20px;background:rgba(79,142,247,.1);border:1px solid rgba(79,142,247,.25);color:var(--accent);}
+
+/* 主體 */
+.main{flex:1;display:flex;overflow:hidden;}
+.mwrap{flex:1;display:flex;flex-direction:column;overflow:hidden;position:relative;}
+.hint{background:rgba(15,19,23,.8);border-bottom:1px solid var(--border);padding:4px 12px;font-size:11px;color:var(--muted);flex-shrink:0;text-align:center;}
+.hint b{color:var(--accent);}
+#map{flex:1;}
+.coord{position:absolute;bottom:8px;right:8px;z-index:50;background:rgba(26,29,38,.88);border:1px solid var(--border);border-radius:5px;padding:4px 10px;font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);}
+.coord span{color:var(--accent);}
+
+/* 右側面板 */
+.side{width:310px;flex-shrink:0;background:var(--panel);border-left:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;transition:width .2s;}
+.side.off{width:0;overflow:hidden;}
+.ph{padding:11px 13px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-shrink:0;}
+.ph-t{font-size:13px;font-weight:700;}
+.ph-x{background:none;border:none;color:var(--muted);font-size:17px;cursor:pointer;}
+.ph-x:hover{color:var(--text);}
+.plist{flex:1;overflow-y:auto;padding:7px;}
+.plist::-webkit-scrollbar{width:3px;}
+.plist::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px;}
+.pi{padding:9px 11px;border-radius:7px;border:1px solid transparent;cursor:pointer;margin-bottom:4px;transition:all .12s;position:relative;}
+.pi:hover{background:rgba(255,255,255,.04);border-color:var(--border);}
+.pi.sel{border-color:var(--accent);background:rgba(79,142,247,.08);}
+.pi-top{display:flex;align-items:center;gap:6px;margin-bottom:3px;}
+.pi-id{font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;color:var(--accent);}
+.pi-st{padding:1px 7px;border-radius:10px;font-size:10px;font-weight:700;border:1px solid;}
+.pi-ow{font-size:12px;color:var(--text);}
+.pi-n{font-size:11px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.pi-pr{position:absolute;right:10px;top:9px;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;color:var(--c-target);}
+
+/* 編輯面板 */
+.epanel{flex:1;overflow-y:auto;padding:13px;}
+.epanel::-webkit-scrollbar{width:3px;}
+.epanel::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px;}
+.fg{margin-bottom:12px;}
+.fl{font-size:10px;font-weight:700;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;margin-bottom:4px;}
+.fi{width:100%;background:var(--panel2);border:1px solid var(--border);border-radius:6px;color:var(--text);font-family:'Noto Sans TC',sans-serif;font-size:13px;padding:7px 10px;outline:none;transition:border-color .15s;}
+.fi:focus{border-color:var(--accent);}
+textarea.fi{resize:vertical;min-height:65px;line-height:1.5;}
+.st-row{display:flex;gap:5px;flex-wrap:wrap;}
+.so{padding:3px 11px;border-radius:20px;font-size:11px;font-weight:700;border:1px solid;cursor:pointer;transition:all .12s;opacity:.4;}
+.so:hover{opacity:.7;}
+.so.sel{opacity:1;}
+.cr{display:flex;gap:6px;}
+.ea{display:flex;gap:7px;padding:11px 13px;border-top:1px solid var(--border);flex-shrink:0;}
+.eab{flex:1;padding:8px;border-radius:6px;font-size:13px;font-weight:700;border:none;cursor:pointer;font-family:inherit;transition:all .15s;}
+.eab.sv{background:var(--accent);color:#fff;}
+.eab.sv:hover{background:#3d7ae0;}
+.eab.dl{background:rgba(239,68,68,.12);color:#ef4444;border:1px solid rgba(239,68,68,.3);flex:0;padding:8px 12px;}
+.eab.dl:hover{background:rgba(239,68,68,.2);}
+.eab.bk{background:var(--panel2);color:var(--muted);border:1px solid var(--border);flex:0;padding:8px 12px;}
+.eab.bk:hover{color:var(--text);}
+
+/* Popup */
+.mpop{position:absolute;z-index:200;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:10px 13px;min-width:170px;box-shadow:0 8px 24px rgba(0,0,0,.5);pointer-events:none;transition:opacity .12s;}
+
+/* 彈窗 */
+.mbg{position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:500;display:flex;align-items:center;justify-content:center;}
+.modal{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:20px;width:440px;max-width:92vw;display:flex;flex-direction:column;gap:11px;}
+.modal h3{font-size:15px;}
+.modal textarea{min-height:180px;background:var(--panel2);border:1px solid var(--border);border-radius:6px;color:var(--text);font-family:'JetBrains Mono',monospace;font-size:11px;padding:10px;outline:none;resize:vertical;}
+.mbtns{display:flex;gap:7px;justify-content:flex-end;}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <h1>🗺 開發地圖</h1>
+  <div class="sync-pill offline" id="sync-pill">
+    <div class="sync-dot"></div>
+    <span id="sync-text">連線中…</span>
+  </div>
+  <div class="sep"></div>
+  <button class="lb on" id="lb-cad" onclick="toggleL('cad',this)">地籍圖</button>
+  <button class="lb on" id="lb-sat" onclick="toggleL('sat',this)">衛星影像</button>
+  <button class="lb" id="lb-sect" onclick="toggleL('sect',this)">段籍圖</button>
+  <button class="lb on" id="lb-emap" onclick="toggleL('emap',this)">電子地圖</button>
+  <div class="sep"></div>
+  <button class="sf on" style="color:var(--c-target);border-color:var(--c-target)" data-s="target" onclick="toggleF(this)">目標</button>
+  <button class="sf on" style="color:var(--c-contact);border-color:var(--c-contact)" data-s="contact" onclick="toggleF(this)">已接觸</button>
+  <button class="sf on" style="color:var(--c-progress);border-color:var(--c-progress)" data-s="progress" onclick="toggleF(this)">洽談中</button>
+  <button class="sf on" style="color:var(--c-hold);border-color:var(--c-hold)" data-s="hold" onclick="toggleF(this)">暫緩</button>
+  <button class="sf on" style="color:var(--c-done);border-color:var(--c-done)" data-s="done" onclick="toggleF(this)">成交</button>
+  <button class="sf on" style="color:var(--c-watch);border-color:var(--c-watch)" data-s="watch" onclick="toggleF(this)">觀察</button>
+  <div class="tb-r">
+    <span class="stat" id="stat-n">0 筆</span>
+    <button class="tbtn" onclick="showList()">📋 列表</button>
+    <button class="tbtn p" onclick="startAdd()">＋ 新增地號</button>
+  </div>
+</div>
+
+<div class="main">
+  <div class="mwrap">
+    <div class="hint" id="hint">點擊地圖新增標記 | 點擊現有標記編輯 &nbsp;|&nbsp; <b>地籍圖已啟用 — 放大至 16 級以上可見地號邊界</b></div>
+    <div id="map"></div>
+    <div class="coord">經度: <span id="disp-lon">—</span> | 緯度: <span id="disp-lat">—</span></div>
+  </div>
+
+  <div class="side" id="side">
+    <!-- 列表 -->
+    <div id="mode-list" style="display:flex;flex-direction:column;height:100%;overflow:hidden;">
+      <div class="ph">
+        <span class="ph-t">所有標記</span>
+        <button class="ph-x" onclick="document.getElementById('side').classList.add('off')">✕</button>
+      </div>
+      <div class="plist" id="plist"></div>
+    </div>
+
+    <!-- 編輯 -->
+    <div id="mode-edit" style="display:none;flex-direction:column;height:100%;overflow:hidden;">
+      <div class="ph">
+        <span class="ph-t" id="edit-t">新增地號</span>
+        <button class="ph-x" onclick="backList()">✕</button>
+      </div>
+      <div class="epanel">
+        <div class="fg"><div class="fl">地號</div>
+          <input class="fi" id="f-id" placeholder="宜蘭縣宜蘭市凱旋一段 0046-0000"></div>
+        <div class="fg"><div class="fl">所有權人</div>
+          <input class="fi" id="f-owner" placeholder="潘 小姐"></div>
+        <div class="fg"><div class="fl">面積（㎡）</div>
+          <input class="fi" id="f-area" placeholder="1859.94" type="number"></div>
+        <div class="fg"><div class="fl">追蹤狀態</div>
+          <div class="st-row" id="st-row">
+            <div class="so sel" data-v="target" style="color:var(--c-target);border-color:var(--c-target)" onclick="pickSt(this)">目標</div>
+            <div class="so" data-v="contact" style="color:var(--c-contact);border-color:var(--c-contact)" onclick="pickSt(this)">已接觸</div>
+            <div class="so" data-v="progress" style="color:var(--c-progress);border-color:var(--c-progress)" onclick="pickSt(this)">洽談中</div>
+            <div class="so" data-v="hold" style="color:var(--c-hold);border-color:var(--c-hold)" onclick="pickSt(this)">暫緩</div>
+            <div class="so" data-v="done" style="color:var(--c-done);border-color:var(--c-done)" onclick="pickSt(this)">成交</div>
+            <div class="so" data-v="watch" style="color:var(--c-watch);border-color:var(--c-watch)" onclick="pickSt(this)">觀察</div>
+          </div>
+        </div>
+        <div class="fg"><div class="fl">開價（萬/坪）</div>
+          <input class="fi" id="f-price" placeholder="8 萬/坪 或 總價 300 萬"></div>
+        <div class="fg"><div class="fl">目標價（萬/坪）</div>
+          <input class="fi" id="f-tp" placeholder="6 萬/坪"></div>
+        <div class="fg"><div class="fl">聯絡人</div>
+          <input class="fi" id="f-ct" placeholder="潘先生 0912-345-678"></div>
+        <div class="fg"><div class="fl">開發重點</div>
+          <textarea class="fi" id="f-dev" placeholder="用途、容積率、區段特性、鄰地狀況…"></textarea></div>
+        <div class="fg"><div class="fl">追蹤備注</div>
+          <textarea class="fi" id="f-note" placeholder="最近進展、下次聯絡時間、待辦…"></textarea></div>
+        <div class="fg"><div class="fl">定位座標（點擊地圖自動填入）</div>
+          <div class="cr">
+            <input class="fi" id="f-lon" placeholder="經度" style="font-family:'JetBrains Mono',monospace;font-size:12px;">
+            <input class="fi" id="f-lat" placeholder="緯度" style="font-family:'JetBrains Mono',monospace;font-size:12px;">
+          </div>
+        </div>
+        <div class="fg"><div class="fl">建立日期</div>
+          <input class="fi" id="f-date" type="date"></div>
+      </div>
+      <div class="ea">
+        <button class="eab bk" onclick="backList()">←</button>
+        <button class="eab sv" onclick="saveRec()">儲存</button>
+        <button class="eab dl" id="btn-del" onclick="delRec()" style="display:none">刪除</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════
+// Firebase 設定
+// ══════════════════════════════
+const firebaseConfig = {
+  apiKey: "AIzaSyCTofEbQ9Q5huMAJ1XpqFUA1okJh3PxZ7M",
+  authDomain: "yilan-dev-map-7d2c3.firebaseapp.com",
+  databaseURL: "https://yilan-dev-map-7d2c3-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "yilan-dev-map-7d2c3",
+  storageBucket: "yilan-dev-map-7d2c3.firebasestorage.app",
+  messagingSenderId: "401710606413",
+  appId: "1:401710606413:web:11213079eaeae2dcef9404"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+const recsRef = db.ref('records');
+
+// ══════════════════════════════
+// 狀態設定
+// ══════════════════════════════
+const ST = {
+  target:  {label:'目標',   color:'#f59e0b'},
+  contact: {label:'已接觸', color:'#3b82f6'},
+  progress:{label:'洽談中', color:'#8b5cf6'},
+  hold:    {label:'暫緩',   color:'#ef4444'},
+  done:    {label:'成交',   color:'#10b981'},
+  watch:   {label:'觀察',   color:'#06b6d4'},
+};
+
+let recs = {};        // Firebase key → record
+let editKey = null;   // 正在編輯的 Firebase key
+let addMode = false;
+let filt = new Set(Object.keys(ST));
+let map, mSrc, layers = {};
+
+// ══════════════════════════════
+// 同步狀態 UI
+// ══════════════════════════════
+function setSyncUI(state) {
+  const pill = document.getElementById('sync-pill');
+  const txt  = document.getElementById('sync-text');
+  pill.className = 'sync-pill ' + state;
+  if (state === 'online')  txt.textContent = '即時同步中';
+  if (state === 'offline') txt.textContent = '離線';
+  if (state === 'syncing') txt.textContent = '同步中…';
+}
+
+// 監聽連線狀態
+db.ref('.info/connected').on('value', snap => {
+  setSyncUI(snap.val() ? 'online' : 'offline');
+});
+
+// ══════════════════════════════
+// Firebase 即時監聽
+// ══════════════════════════════
+recsRef.on('value', snap => {
+  recs = snap.val() || {};
+  rebuild();
+});
+
+// ══════════════════════════════
+// 地圖初始化
+// ══════════════════════════════
+function initMap() {
+  layers.osm = new ol.layer.Tile({
+    source: new ol.source.OSM({attributions:[]}), opacity:.3, visible:false
+  });
+
+  layers.sat = new ol.layer.Image({
+    source: new ol.source.ImageWMS({
+      url:'https://wms.nlsc.gov.tw/wms',
+      params:{LAYERS:'PHOTO2',FORMAT:'image/jpeg',VERSION:'1.1.1'},
+    }), opacity:.95, visible:true
+  });
+
+  // 地籍圖 WMTS（每筆地號邊界）
+  layers.cad = new ol.layer.Tile({
+    source: new ol.source.XYZ({
+      url:'https://landmaps.nlsc.gov.tw/S_Maps/wmts/DMAPS/default/EPSG:3857/{z}/{y}/{x}',
+      tileSize:256, minZoom:14, maxZoom:20,
+    }), opacity:.9, visible:true, minZoom:14,
+  });
+
+  layers.sect = new ol.layer.Image({
+    source: new ol.source.ImageWMS({
+      url:'https://wms.nlsc.gov.tw/wms',
+      params:{LAYERS:'LANDSECT2',FORMAT:'image/png',TRANSPARENT:'TRUE',VERSION:'1.1.1'},
+    }), opacity:.85, visible:false
+  });
+
+  layers.emap = new ol.layer.Image({
+    source: new ol.source.ImageWMS({
+      url:'https://wms.nlsc.gov.tw/wms',
+      params:{LAYERS:'EMAP2',FORMAT:'image/png',TRANSPARENT:'TRUE',VERSION:'1.1.1'},
+    }), opacity:.7, visible:true
+  });
+
+  mSrc = new ol.source.Vector();
+  layers.mk = new ol.layer.Vector({source:mSrc, style:mkSt, zIndex:100});
+
+  map = new ol.Map({
+    target:'map',
+    layers:[layers.osm, layers.sat, layers.cad, layers.sect, layers.emap, layers.mk],
+    view: new ol.View({center:ol.proj.fromLonLat([121.754,24.693]), zoom:16}),
+    controls:[],
+  });
+
+  map.on('pointermove', evt => {
+    const [lon,lat] = ol.proj.toLonLat(evt.coordinate);
+    document.getElementById('disp-lon').textContent = lon.toFixed(6);
+    document.getElementById('disp-lat').textContent = lat.toFixed(6);
+    const hit = map.hasFeatureAtPixel(evt.pixel);
+    map.getViewport().style.cursor = hit ? 'pointer' : (addMode ? 'crosshair' : '');
+    const f = map.forEachFeatureAtPixel(evt.pixel, f => f);
+    if (f && f.get('key')) showPop(f, evt.pixel); else hidePop();
+  });
+
+  map.on('click', evt => {
+    const [lon,lat] = ol.proj.toLonLat(evt.coordinate);
+    // 編輯模式時更新座標欄
+    if (document.getElementById('mode-edit').style.display !== 'none') {
+      document.getElementById('f-lon').value = lon.toFixed(6);
+      document.getElementById('f-lat').value = lat.toFixed(6);
+    }
+    const f = map.forEachFeatureAtPixel(evt.pixel, f => f);
+    if (f) { hidePop(); openEdit(f.get('key')); return; }
+    if (addMode) {
+      openNew(lon, lat);
+      addMode = false;
+      map.getViewport().style.cursor = '';
+      setHint('點擊標記編輯 | 點「＋ 新增地號」新增');
+    } else hidePop();
+  });
+}
+
+function mkSt(f) {
+  const r = recs[f.get('key')]; if (!r) return null;
+  const c = ST[r.status]?.color || '#888', sel = f.get('sel');
+  return new ol.style.Style({
+    image: new ol.style.RegularShape({
+      points:4, radius:sel?13:9, angle:Math.PI/4,
+      fill: new ol.style.Fill({color:c+'bb'}),
+      stroke: new ol.style.Stroke({color:sel?'#fff':c, width:sel?2.5:1.5}),
+    }),
+    text: new ol.style.Text({
+      text: (r.id||'').split(' ').pop() || '',
+      offsetY:-18, font:'bold 10px Noto Sans TC,sans-serif',
+      fill: new ol.style.Fill({color:c}),
+      stroke: new ol.style.Stroke({color:'#111318', width:3}),
+    }),
+  });
+}
+
+function toggleL(k, btn) {
+  const l = layers[k]; if (!l) return;
+  const v = !l.getVisible(); l.setVisible(v);
+  btn.classList.toggle('on', v);
+}
+
+function rebuild() {
+  mSrc.clear();
+  Object.entries(recs).forEach(([key, r]) => {
+    if (!r.lon || !r.lat || !filt.has(r.status)) return;
+    const f = new ol.Feature({
+      geometry: new ol.geom.Point(ol.proj.fromLonLat([r.lon, r.lat])),
+      key,
+    });
+    mSrc.addFeature(f);
+  });
+  updStat(); renderList();
+}
+
+function flyTo(lon, lat) {
+  map.getView().animate({center:ol.proj.fromLonLat([lon,lat]), zoom:17, duration:500});
+}
+
+// ── Popup ──
+function showPop(f, px) {
+  const r = recs[f.get('key')]; if (!r) return;
+  const c = ST[r.status]?.color || '#888';
+  let el = document.getElementById('mpop');
+  if (!el) { el = document.createElement('div'); el.id='mpop'; el.className='mpop'; document.getElementById('map').appendChild(el); }
+  el.style.opacity = '1';
+  el.style.left = (px[0]+12) + 'px';
+  el.style.top  = (px[1]-10) + 'px';
+  el.innerHTML = `
+    <div style="font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700;color:${c};margin-bottom:3px">${r.id||'未命名'}</div>
+    <div style="font-size:13px;font-weight:500">${r.owner||''}</div>
+    <span style="display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:700;border:1px solid;color:${c};border-color:${c};margin:3px 0">${ST[r.status]?.label||''}</span>
+    ${r.price?`<div style="font-family:'JetBrains Mono',monospace;font-size:14px;font-weight:700;color:var(--c-target)">開價 ${r.price}</div>`:''}
+    <div style="font-size:11px;color:var(--muted);line-height:1.7">
+      ${r.area?`面積：${r.area} ㎡<br>`:''}
+      ${r.ct?`聯絡：${r.ct}<br>`:''}
+      ${r.dev?`<span style="color:var(--c-watch)">${r.dev.slice(0,45)}${r.dev.length>45?'…':''}</span><br>`:''}
+      ${r.note?r.note.slice(0,50)+(r.note.length>50?'…':''):''}
+    </div>
+    <div style="font-size:10px;color:var(--muted);margin-top:4px">點擊開啟編輯</div>`;
+}
+function hidePop() { const el=document.getElementById('mpop'); if(el) el.style.opacity='0'; }
+
+function setHint(t) { document.getElementById('hint').innerHTML = t; }
+
+// ══════════════════════════════
+// CRUD
+// ══════════════════════════════
+function startAdd() {
+  addMode = true;
+  setHint('✛ 點擊地圖上目標地號位置放置標記');
+  map.getViewport().style.cursor = 'crosshair';
+}
+
+function openNew(lon, lat) {
+  editKey = null;
+  document.getElementById('edit-t').textContent = '新增地號標記';
+  document.getElementById('btn-del').style.display = 'none';
+  clearF();
+  document.getElementById('f-lon').value = lon.toFixed(6);
+  document.getElementById('f-lat').value = lat.toFixed(6);
+  document.getElementById('f-date').value = new Date().toISOString().slice(0,10);
+  showEdit(); flyTo(lon, lat);
+}
+
+function openEdit(key) {
+  editKey = key;
+  const r = recs[key];
+  document.getElementById('edit-t').textContent = '編輯地號標記';
+  document.getElementById('btn-del').style.display = '';
+  fillF(r); showEdit();
+  if (r.lon && r.lat) flyTo(r.lon, r.lat);
+  mSrc.getFeatures().forEach(f => { f.set('sel', f.get('key')===key); f.changed(); });
+}
+
+function clearF() {
+  ['f-id','f-owner','f-area','f-price','f-tp','f-ct','f-dev','f-note','f-lon','f-lat','f-date']
+    .forEach(id => document.getElementById(id).value = '');
+  pickStV('target');
+}
+
+function fillF(r) {
+  document.getElementById('f-id').value    = r.id||'';
+  document.getElementById('f-owner').value = r.owner||'';
+  document.getElementById('f-area').value  = r.area||'';
+  document.getElementById('f-price').value = r.price||'';
+  document.getElementById('f-tp').value    = r.tp||'';
+  document.getElementById('f-ct').value    = r.ct||'';
+  document.getElementById('f-dev').value   = r.dev||'';
+  document.getElementById('f-note').value  = r.note||'';
+  document.getElementById('f-lon').value   = r.lon||'';
+  document.getElementById('f-lat').value   = r.lat||'';
+  document.getElementById('f-date').value  = r.date||'';
+  pickStV(r.status||'target');
+}
+
+function readF() {
+  return {
+    id:     document.getElementById('f-id').value.trim(),
+    owner:  document.getElementById('f-owner').value.trim(),
+    area:   document.getElementById('f-area').value.trim(),
+    status: document.querySelector('#st-row .so.sel')?.dataset.v || 'target',
+    price:  document.getElementById('f-price').value.trim(),
+    tp:     document.getElementById('f-tp').value.trim(),
+    ct:     document.getElementById('f-ct').value.trim(),
+    dev:    document.getElementById('f-dev').value.trim(),
+    note:   document.getElementById('f-note').value.trim(),
+    lon:    parseFloat(document.getElementById('f-lon').value) || null,
+    lat:    parseFloat(document.getElementById('f-lat').value) || null,
+    date:   document.getElementById('f-date').value,
+    updatedAt: Date.now(),
+  };
+}
+
+function saveRec() {
+  setSyncUI('syncing');
+  const r = readF();
+  if (editKey) {
+    recsRef.child(editKey).set(r);
+  } else {
+    recsRef.push(r);
+  }
+  backList();
+  if (r.lon && r.lat) flyTo(r.lon, r.lat);
+}
+
+function delRec() {
+  if (!editKey) return;
+  const name = recs[editKey]?.id || '此標記';
+  if (!confirm(`確定刪除「${name}」？`)) return;
+  recsRef.child(editKey).remove();
+  backList();
+}
+
+function pickSt(el) {
+  document.querySelectorAll('#st-row .so').forEach(e => e.classList.remove('sel'));
+  el.classList.add('sel');
+}
+function pickStV(v) {
+  document.querySelectorAll('#st-row .so').forEach(e => e.classList.toggle('sel', e.dataset.v===v));
+}
+
+function showEdit() {
+  document.getElementById('mode-list').style.display = 'none';
+  document.getElementById('mode-edit').style.display = 'flex';
+  document.getElementById('side').classList.remove('off');
+}
+function showList() {
+  document.getElementById('mode-edit').style.display = 'none';
+  document.getElementById('mode-list').style.display = 'flex';
+  document.getElementById('side').classList.remove('off');
+  mSrc.getFeatures().forEach(f => { f.set('sel',false); f.changed(); });
+}
+function backList() { showList(); }
+
+function renderList() {
+  const el = document.getElementById('plist');
+  const entries = Object.entries(recs).filter(([,r]) => filt.has(r.status));
+  if (entries.length === 0) {
+    el.innerHTML = '<div style="text-align:center;padding:30px 12px;color:var(--muted);font-size:13px;">尚無標記<br><span style="font-size:11px">點「＋ 新增地號」在地圖上標記</span></div>';
+    return;
+  }
+  el.innerHTML = entries.map(([key, r]) => {
+    const s = ST[r.status] || ST.target;
+    const sid = (r.id||'').split(' ').pop() || '—';
+    return `<div class="pi" onclick="openEdit('${key}');if(recs['${key}']?.lon)flyTo(recs['${key}'].lon,recs['${key}'].lat)">
+      <div class="pi-top">
+        <span class="pi-id">${sid}</span>
+        <span class="pi-st" style="color:${s.color};border-color:${s.color}">${s.label}</span>
+      </div>
+      <div class="pi-ow">${r.owner||'（未填）'}</div>
+      ${r.dev?`<div class="pi-n">${r.dev}</div>`:''}
+      ${r.price?`<div class="pi-pr">${r.price}</div>`:''}
+    </div>`;
+  }).join('');
+}
+
+function updStat() {
+  const n = Object.values(recs).filter(r => filt.has(r.status)).length;
+  document.getElementById('stat-n').textContent = `${n} 筆`;
+}
+
+function toggleF(btn) {
+  const s = btn.dataset.s;
+  if (filt.has(s)) filt.delete(s); else filt.add(s);
+  btn.classList.toggle('on');
+  rebuild();
+}
+
+// ══════════════════════════════
+// 初始化
+// ══════════════════════════════
+window.addEventListener('load', () => {
+  initMap();
+});
+</script>
+</body>
+</html>
